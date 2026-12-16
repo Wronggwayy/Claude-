@@ -219,7 +219,10 @@ if (-not $EdidFile) {
 
 $out = [System.Collections.Generic.List[string]]::new()
 $out.Add('=== Neon Fidelity - analyse écran (RTX 4070 Ti SUPER) ===')
-if ($actuel) { $out.Add("Mode Windows (écran principal) : $($actuel.W)x$($actuel.H) @ $($actuel.Hz) Hz sur $($actuel.Carte)") }
+# Le mode lu via Win32_VideoController n'est fiable qu'avec un seul écran :
+# avec plusieurs écrans, il peut correspondre à n'importe lequel d'entre eux.
+if ($monitors.Count -gt 1) { $actuel = $null }
+if ($actuel) { $out.Add("Mode Windows : $($actuel.W)x$($actuel.H) @ $($actuel.Hz) Hz sur $($actuel.Carte)") }
 if ($monitors.Count -eq 0) { $out.Add('Aucun écran lisible trouvé (EDID absent).') }
 # Écran de jeu conseillé : on écarte les petits écrans d'appoint (bandeaux,
 # écrans de boîtier, < 900 px de haut), puis fréquence max, puis définition.
@@ -229,12 +232,12 @@ if ($monitors.Count -gt 1) {
     if ($cands.Count -eq 0) { $cands = @($monitors | Where-Object { $_.Natif }) }
     $jeu = $cands | Sort-Object @{ Expression = { [math]::Max($_.MaxHz, $_.Natif.Hz) }; Descending = $true },
                                 @{ Expression = { $_.Natif.W * $_.Natif.H }; Descending = $true } | Select-Object -First 1
-    if ($actuel -and $jeu -and ($jeu.Natif.W -ne $actuel.W -or $jeu.Natif.H -ne $actuel.H)) {
+    if ($jeu) {
         $nomJeu = if ($jeu.Nom) { $jeu.Nom } else { "l'écran $($jeu.Natif.W)x$($jeu.Natif.H)" }
         $out.Add('')
-        $out.Add("ATTENTION : l'écran principal de Windows ($($actuel.W)x$($actuel.H)) n'est pas votre écran de jeu.")
-        $out.Add("  Cyberpunk s'ouvre sur l'écran principal : Paramètres Windows > Système > Affichage,")
-        $out.Add("  sélectionnez $nomJeu puis cochez « En faire mon écran principal ».")
+        $out.Add("À VÉRIFIER : Cyberpunk s'ouvre sur l'écran principal de Windows. Dans Paramètres > Système > Écran,")
+        $out.Add("  sélectionnez $nomJeu : si « Faire de cet écran l'écran principal » est coché (même grisé), c'est bon ;")
+        $out.Add("  sinon, cochez-la. Vérifiez aussi sa fréquence dans « Affichage avancé ».")
     }
 }
 $n = 0
@@ -254,9 +257,7 @@ foreach ($d in $monitors) {
         if ($null -ne $d.LumMin) { $l += ", min $([math]::Round($d.LumMin, 4)) nits" }
         $out.Add("Luminance : $l")
     }
-    # Le mode Windows lu ne concerne que l'écran principal : on ne compare qu'à l'écran qui lui correspond.
-    $cmp = $null
-    if ($actuel -and ($monitors.Count -eq 1 -or ($d.Natif -and $d.Natif.W -eq $actuel.W -and $d.Natif.H -eq $actuel.H))) { $cmp = $actuel }
+    $cmp = $actuel   # $null dès qu'il y a plusieurs écrans (voir plus haut)
     $out.Add('Recommandations :')
     foreach ($line in (Get-Recommendation $d $cmp $cores)) { $out.Add("  - $line") }
 }

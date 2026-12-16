@@ -8,11 +8,11 @@ Réglages établis à partir de l'analyse `tools/ecran.ps1` :
 
 ## 1. Windows (à faire une fois)
 
-1. **Écran principal :** *Paramètres > Système > Affichage*, cliquez sur
-   l'écran de l'Acer, puis cochez **« En faire mon écran principal »**.
-   Aujourd'hui, c'est l'écran du boîtier qui est l'écran principal :
-   Cyberpunk s'ouvrirait dessus.
-2. **Fréquence :** sur ce même écran, *Affichage avancé* → **165 Hz**.
+1. **Écran principal :** déjà bon. Dans *Paramètres > Système > Écran*,
+   l'Acer (écran 2) a la case « Faire de cet écran l'écran principal »
+   cochée et grisée : c'est bien lui l'écran principal.
+2. **Fréquence :** cliquez sur l'écran 2, *Affichage avancé* → vérifiez
+   **165 Hz**.
 
 ## 2. Écran et pilote NVIDIA (à faire une fois)
 
@@ -39,7 +39,7 @@ path tracing compris.
 
 | Option | Valeur |
 |---|---|
-| Mode d'affichage | Plein écran ou Fenêtré sans bordure (sur l'ED270R, devenu écran principal) |
+| Mode d'affichage | Plein écran ou Fenêtré sans bordure (sur l'ED270R, écran principal) |
 | Résolution | 1920×1080 |
 | Préréglage | **RT Overdrive** (path tracing) |
 | Mise à l'échelle | **DLAA** (DLSS à la résolution native : l'image la plus nette en 1080p) |
