@@ -8,9 +8,11 @@ Réglages établis à partir de l'analyse `tools/ecran.ps1` :
 
 ## 1. Windows (à faire une fois)
 
-1. **Écran principal :** déjà bon. Dans *Paramètres > Système > Écran*,
-   l'Acer (écran 2) a la case « Faire de cet écran l'écran principal »
-   cochée et grisée : c'est bien lui l'écran principal.
+1. **Écran principal :** l'écran du boîtier était l'écran principal, donc
+   Cyberpunk s'ouvrait dessus. Dans *Paramètres > Système > Écran*, cliquez
+   sur l'Acer (bouton « Identifier » en cas de doute), puis cochez
+   **« Faire de cet écran l'écran principal »**. Si la case est cochée et
+   grisée, c'est que l'écran sélectionné est déjà l'écran principal.
 2. **Fréquence :** cliquez sur l'écran 2, *Affichage avancé* → vérifiez
    **165 Hz**.
 

@@ -9,11 +9,12 @@
   Lancement : double-cliquez sur ecran.bat (ou, dans PowerShell :
   powershell -ExecutionPolicy Bypass -File .\ecran.ps1)
 
-  Test hors ligne : -EdidFile <fichier.bin>[,...] -Courant 2560x1440@165
+  Test hors ligne : -EdidFile <a.bin>,<b.bin> -Courant 2560x1440@165 [-TestPrincipal 2]
 #>
 param(
     [string[]]$EdidFile,
-    [string]$Courant
+    [string]$Courant,
+    [int]$TestPrincipal = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +35,8 @@ function Read-Dtd([byte[]]$e, [int]$o) {
 function Read-Edid([byte[]]$e) {
     if (-not $e -or $e.Length -lt 128 -or $e[0] -ne 0 -or $e[1] -ne 0xFF -or $e[7] -ne 0) { return $null }
     $info = [ordered]@{ Nom = $null; Fabricant = $null; Natif = $null; MaxHz = 0
-                        Pq = $false; Hlg = $false; LumMax = $null; LumFall = $null; LumMin = $null }
+                        Pq = $false; Hlg = $false; LumMax = $null; LumFall = $null; LumMin = $null
+                        Actuel = $null; Principal = $null }
 
     $m = ([int]$e[8] -shl 8) -bor $e[9]
     $info.Fabricant = -join @([char](64 + (($m -shr 10) -band 31)), [char](64 + (($m -shr 5) -band 31)), [char](64 + ($m -band 31)))
@@ -95,8 +97,87 @@ function Read-Edid([byte[]]$e) {
 # ---------------------------------------------------------------------
 #  Collecte sur le PC
 # ---------------------------------------------------------------------
+# Mode actuel de chaque écran et écran principal, lus directement auprès de
+# Windows (EnumDisplayDevices / EnumDisplaySettings).
+$NfDisplaysCs = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class NfDisplays {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DISPLAY_DEVICE {
+        public int cb;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+        public int StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DEVMODE {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX; public int dmPositionY; public int dmDisplayOrientation; public int dmDisplayFixedOutput;
+        public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
+        public int dmDisplayFlags; public int dmDisplayFrequency;
+        public int dmICMMethod; public int dmICMIntent; public int dmMediaType; public int dmDitherType;
+        public int dmReserved1; public int dmReserved2; public int dmPanningWidth; public int dmPanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool EnumDisplayDevices(string lpDevice, int iDevNum, ref DISPLAY_DEVICE dd, int dwFlags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE dm);
+
+    // Une ligne par écran actif : idInterface|largeur|hauteur|Hz|principal(0/1)|orientation
+    public static string[] List() {
+        List<string> res = new List<string>();
+        for (int i = 0; i < 64; i++) {
+            DISPLAY_DEVICE dd = new DISPLAY_DEVICE();
+            dd.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
+            if (!EnumDisplayDevices(null, i, ref dd, 0)) break;
+            if ((dd.StateFlags & 1) == 0) continue;               // relié au bureau
+            DEVMODE dm = new DEVMODE();
+            dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+            if (!EnumDisplaySettings(dd.DeviceName, -1, ref dm)) continue;   // réglages actuels
+            int primary = ((dd.StateFlags & 4) != 0) ? 1 : 0;
+            for (int j = 0; j < 16; j++) {
+                DISPLAY_DEVICE mon = new DISPLAY_DEVICE();
+                mon.cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE));
+                if (!EnumDisplayDevices(dd.DeviceName, j, ref mon, 1)) break;   // nom d'interface
+                if ((mon.StateFlags & 1) == 0) continue;
+                res.Add(mon.DeviceID + "|" + dm.dmPelsWidth + "|" + dm.dmPelsHeight + "|" +
+                        dm.dmDisplayFrequency + "|" + primary + "|" + dm.dmDisplayOrientation);
+            }
+        }
+        return res.ToArray();
+    }
+}
+'@
+
+function Get-LiveDisplays {
+    $live = @{}
+    try {
+        if (-not ('NfDisplays' -as [type])) { Add-Type -TypeDefinition $NfDisplaysCs }
+        foreach ($line in [NfDisplays]::List()) {
+            $p = $line -split '\|'
+            # \\?\DISPLAY#ACR0A2B#5&2b4&0&UID4352#{...}  ->  DISPLAY\ACR0A2B\5&2b4&0&UID4352
+            if ($p[0] -match 'DISPLAY#([^#]+)#([^#]+)#') {
+                $w = [int]$p[1]; $h = [int]$p[2]
+                if ([int]$p[5] -eq 1 -or [int]$p[5] -eq 3) { $t = $w; $w = $h; $h = $t }   # écran pivoté
+                $live["DISPLAY\$($Matches[1])\$($Matches[2])"] = [pscustomobject]@{
+                    W = $w; H = $h; Hz = [int]$p[3]; Principal = ($p[4] -eq '1'); Pivote = ([int]$p[5] % 2 -eq 1) }
+            }
+        }
+    } catch { }
+    return $live
+}
+
 function Get-Monitors {
     $list = @()
+    $live = Get-LiveDisplays
     $modes = @{}
     try {
         foreach ($sm in Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorListedSupportedSourceModes) {
@@ -110,6 +191,10 @@ function Get-Monitors {
         try { $edid = (Get-ItemProperty -LiteralPath $key -Name EDID).EDID } catch { }
         $info = Read-Edid $edid
         if (-not $info) { continue }
+        if ($live.ContainsKey($inst)) {
+            $info.Actuel = $live[$inst]
+            $info.Principal = $live[$inst].Principal
+        }
         if (-not $info.Nom -and $id.UserFriendlyName) {
             $info.Nom = (-join ($id.UserFriendlyName | Where-Object { $_ } | ForEach-Object { [char]$_ })).Trim()
         }
@@ -219,10 +304,18 @@ if (-not $EdidFile) {
 
 $out = [System.Collections.Generic.List[string]]::new()
 $out.Add('=== Neon Fidelity - analyse écran (RTX 4070 Ti SUPER) ===')
-# Le mode lu via Win32_VideoController n'est fiable qu'avec un seul écran :
-# avec plusieurs écrans, il peut correspondre à n'importe lequel d'entre eux.
-if ($monitors.Count -gt 1) { $actuel = $null }
-if ($actuel) { $out.Add("Mode Windows : $($actuel.W)x$($actuel.H) @ $($actuel.Hz) Hz sur $($actuel.Carte)") }
+# Mode de test : -Courant s'applique à l'écran principal simulé (ou au seul écran).
+if ($EdidFile -and $actuel) {
+    $idx = if ($TestPrincipal -gt 0) { $TestPrincipal } else { 1 }
+    for ($k = 0; $k -lt $monitors.Count; $k++) {
+        $monitors[$k].Principal = ($k + 1 -eq $idx)
+        if ($k + 1 -eq $idx) { $monitors[$k].Actuel = $actuel }
+    }
+}
+# Repli si Windows n'a pas répondu écran par écran : Win32_VideoController ne
+# donne qu'un mode par carte, fiable seulement avec un seul écran.
+$parEcran = @($monitors | Where-Object { $_.Actuel }).Count -gt 0
+if (-not $parEcran -and $monitors.Count -eq 1 -and $actuel) { $monitors[0].Actuel = $actuel }
 if ($monitors.Count -eq 0) { $out.Add('Aucun écran lisible trouvé (EDID absent).') }
 # Écran de jeu conseillé : on écarte les petits écrans d'appoint (bandeaux,
 # écrans de boîtier, < 900 px de haut), puis fréquence max, puis définition.
@@ -234,10 +327,19 @@ if ($monitors.Count -gt 1) {
                                 @{ Expression = { $_.Natif.W * $_.Natif.H }; Descending = $true } | Select-Object -First 1
     if ($jeu) {
         $nomJeu = if ($jeu.Nom) { $jeu.Nom } else { "l'écran $($jeu.Natif.W)x$($jeu.Natif.H)" }
+        $prim = @($monitors | Where-Object { $_.Principal -eq $true }) | Select-Object -First 1
         $out.Add('')
-        $out.Add("À VÉRIFIER : Cyberpunk s'ouvre sur l'écran principal de Windows. Dans Paramètres > Système > Écran,")
-        $out.Add("  sélectionnez $nomJeu : si « Faire de cet écran l'écran principal » est coché (même grisé), c'est bon ;")
-        $out.Add("  sinon, cochez-la. Vérifiez aussi sa fréquence dans « Affichage avancé ».")
+        if ($prim -and [object]::ReferenceEquals($prim, $jeu)) {
+            $out.Add("OK : $nomJeu est bien l'écran principal de Windows (Cyberpunk s'ouvrira dessus).")
+        } elseif ($prim) {
+            $nomPrim = if ($prim.Nom) { $prim.Nom } else { 'un autre écran' }
+            $out.Add("ATTENTION : l'écran principal de Windows est $nomPrim, pas votre écran de jeu.")
+            $out.Add("  Cyberpunk s'ouvre sur l'écran principal : Paramètres > Système > Écran, cliquez sur")
+            $out.Add("  $nomJeu (bouton « Identifier » en cas de doute) puis cochez « Faire de cet écran l'écran principal ».")
+        } else {
+            $out.Add("À VÉRIFIER : Cyberpunk s'ouvre sur l'écran principal de Windows. Dans Paramètres > Système > Écran,")
+            $out.Add("  cliquez sur $nomJeu : la case « Faire de cet écran l'écran principal » doit être cochée.")
+        }
     }
 }
 $n = 0
@@ -251,13 +353,19 @@ foreach ($d in $monitors) {
     $hdr = if ($d.Pq) { 'HDR10 (PQ) supporté' } else { 'pas de HDR10' }
     if ($d.Hlg) { $hdr += ', HLG' }
     $out.Add("HDR       : $hdr")
+    if ($d.Actuel) {
+        $w = "$($d.Actuel.W)x$($d.Actuel.H) @ $($d.Actuel.Hz) Hz"
+        if ($d.Actuel.PSObject.Properties['Pivote'] -and $d.Actuel.Pivote) { $w += ', pivoté' }
+        if ($d.Principal) { $w += ', écran principal' }
+        $out.Add("Windows   : $w")
+    }
     if ($d.LumMax) {
         $l = "max $([math]::Round($d.LumMax)) nits"
         if ($d.LumFall) { $l += ", plein écran $([math]::Round($d.LumFall)) nits" }
         if ($null -ne $d.LumMin) { $l += ", min $([math]::Round($d.LumMin, 4)) nits" }
         $out.Add("Luminance : $l")
     }
-    $cmp = $actuel   # $null dès qu'il y a plusieurs écrans (voir plus haut)
+    $cmp = $d.Actuel
     $out.Add('Recommandations :')
     foreach ($line in (Get-Recommendation $d $cmp $cores)) { $out.Add("  - $line") }
 }
