@@ -112,6 +112,9 @@ de Windows. La luminosité indiquée est celle déclarée par le fabricant
 dans l'EDID ; si vous avez passé l'outil « Windows HDR Calibration »,
 préférez la valeur qu'il a mesurée.
 
+Exemple de profil complet tiré de cette analyse :
+[`PROFIL-ED270R.md`](PROFIL-ED270R.md) (RTX 4070 Ti SUPER + écran 1080p 165 Hz).
+
 ### Quel module pour quelle config ?
 
 | Votre machine | Modules |

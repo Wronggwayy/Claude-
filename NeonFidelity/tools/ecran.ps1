@@ -221,12 +221,29 @@ $out = [System.Collections.Generic.List[string]]::new()
 $out.Add('=== Neon Fidelity - analyse écran (RTX 4070 Ti SUPER) ===')
 if ($actuel) { $out.Add("Mode Windows (écran principal) : $($actuel.W)x$($actuel.H) @ $($actuel.Hz) Hz sur $($actuel.Carte)") }
 if ($monitors.Count -eq 0) { $out.Add('Aucun écran lisible trouvé (EDID absent).') }
+# Écran de jeu conseillé : on écarte les petits écrans d'appoint (bandeaux,
+# écrans de boîtier, < 900 px de haut), puis fréquence max, puis définition.
+$jeu = $null
+if ($monitors.Count -gt 1) {
+    $cands = @($monitors | Where-Object { $_.Natif -and $_.Natif.H -ge 900 })
+    if ($cands.Count -eq 0) { $cands = @($monitors | Where-Object { $_.Natif }) }
+    $jeu = $cands | Sort-Object @{ Expression = { [math]::Max($_.MaxHz, $_.Natif.Hz) }; Descending = $true },
+                                @{ Expression = { $_.Natif.W * $_.Natif.H }; Descending = $true } | Select-Object -First 1
+    if ($actuel -and $jeu -and ($jeu.Natif.W -ne $actuel.W -or $jeu.Natif.H -ne $actuel.H)) {
+        $nomJeu = if ($jeu.Nom) { $jeu.Nom } else { "l'écran $($jeu.Natif.W)x$($jeu.Natif.H)" }
+        $out.Add('')
+        $out.Add("ATTENTION : l'écran principal de Windows ($($actuel.W)x$($actuel.H)) n'est pas votre écran de jeu.")
+        $out.Add("  Cyberpunk s'ouvre sur l'écran principal : Paramètres Windows > Système > Affichage,")
+        $out.Add("  sélectionnez $nomJeu puis cochez « En faire mon écran principal ».")
+    }
+}
 $n = 0
 foreach ($d in $monitors) {
     $n++
     $out.Add('')
     $nom = if ($d.Nom) { $d.Nom } else { 'écran sans nom' }
-    $out.Add("--- Écran $n : $nom (fabricant $($d.Fabricant))")
+    $tagJeu = if ($jeu -and [object]::ReferenceEquals($d, $jeu)) { '  <== écran de jeu conseillé' } else { '' }
+    $out.Add("--- Écran $n : $nom (fabricant $($d.Fabricant))$tagJeu")
     if ($d.Natif) { $out.Add("Natif     : $($d.Natif.W)x$($d.Natif.H), jusqu'à $([math]::Max($d.MaxHz, $d.Natif.Hz)) Hz") }
     $hdr = if ($d.Pq) { 'HDR10 (PQ) supporté' } else { 'pas de HDR10' }
     if ($d.Hlg) { $hdr += ', HLG' }
