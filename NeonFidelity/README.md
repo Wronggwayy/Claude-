@@ -73,6 +73,45 @@ maximal fidèle au vanilla :
 | Ray Reconstruction (NVIDIA, RT/PT) | Activée |
 | Grain, aberration chromatique, flou de mouvement, profondeur de champ | Au goût — ce sont des choix artistiques du jeu, le mod n'y touche pas |
 
+### Valeurs réglées pour une RTX 4070 Ti SUPER
+
+Les `.ini` sont calibrés pour une **RTX 4070 Ti SUPER (16 Go)** : ombres en
+cascade étendues à 15/30 m, ombres lointaines et carte de pluie avec de
+gros lots (la VRAM le permet), PNJ visibles jusqu'à 45 m dans les reflets
+RT. Chaque ligne concernée indique aussi une valeur « GPU modeste » à
+reprendre sur une carte de 8–12 Go.
+
+Ordre de grandeur pour cette carte (à confirmer avec le benchmark du jeu) :
+
+| Résolution | Réglage conseillé |
+|---|---|
+| 1080p | Path tracing, DLAA ou DLSS Qualité (+ Frame Gen si écran ≥ 100 Hz) |
+| 1440p | Path tracing, DLSS Qualité + Frame Gen |
+| 3440×1440 | Path tracing, DLSS Équilibré + Frame Gen |
+| 4K | Path tracing, DLSS Performance + Frame Gen — ou RT Ultra, DLSS Qualité + Frame Gen |
+
+Ray Reconstruction activée dans tous les cas avec le RT/PT.
+
+## Adapter à votre écran
+
+Le script `tools/ecran.ps1` lit la fiche technique (**EDID**) que chaque
+écran transmet à Windows : résolution native, fréquence maximale, support
+HDR10, luminosité maximale et plein écran, détection OLED. Il la compare au
+mode actuel de Windows et en déduit les réglages : rendu et DLSS, Frame
+Generation, G-Sync et limite de FPS, réglages HDR du jeu (luminosité
+maximale, blanc papier), modules à installer selon votre CPU. Il signale
+aussi un écran mal réglé dans Windows (mauvaise résolution, 60 Hz au lieu
+de 144 Hz…).
+
+1. Double-cliquez sur `tools/ecran.bat` sur le PC de jeu.
+2. Le résultat s'affiche et est enregistré dans
+   `tools/NeonFidelity-ecran.txt`.
+
+Le script ne modifie rien sur le PC et fonctionne quelle que soit la langue
+de Windows. La luminosité indiquée est celle déclarée par le fabricant
+dans l'EDID ; si vous avez passé l'outil « Windows HDR Calibration »,
+préférez la valeur qu'il a mesurée.
+
 ### Quel module pour quelle config ?
 
 | Votre machine | Modules |
